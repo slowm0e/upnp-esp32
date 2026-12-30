@@ -1,0 +1,91 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg python3-numpy
+      - shell: bash                     # with pipefail, so that a failed test fails the job
+        run: make -C test 2>&1 | tee test.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: test-log, path: test.log }
+
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }        # the version comes from git describe
+      - uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.7
+          target: esp32s3
+          command: set -o pipefail; (idf.py build && idf.py merge-bin -o tempus-speaker-install.bin && idf.py size) 2>&1 | tee build.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: build-log, path: build.log }
+      - name: Collect the files and the flasher page
+        run: |
+          mkdir -p site/firmware release
+          cp build/bootloader/bootloader.bin build/partition_table/partition-table.bin build/ota_data_initial.bin build/tempus-speaker.bin site/firmware/
+          cp build/tempus-speaker.bin release/tempus-speaker-update.bin
+          cp build/tempus-speaker-install.bin release/
+          cp release/* site/firmware/
+          version=$(git describe --always --tags)
+          sed "s/@VERSION@/$version/" web/manifest.json > site/manifest.json
+          sed "s/@VERSION@/$version/" web/index.html > site/index.html
+          # The installer itself is served from the same page, so nothing is loaded from elsewhere.
+          npm pack esp-web-tools@10.5.2
+          tar xzf esp-web-tools-10.5.2.tgz package/dist/web
+          mv package/dist/web site/esp-web-tools
+      - uses: actions/upload-artifact@v7
+        with: { name: tempus-speaker, path: release }
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with: { path: site }
+      - name: Attach the files to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        run: gh release create "$GITHUB_REF_NAME" release/* --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }
+    permissions: { contents: write }
+
+  # Needs Settings -> Pages -> Source: "GitHub Actions" once.
+  flasher-page:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: firmware
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  # Keeps the output of the last run in a branch of its own, where it can be read without an account.
+  logs:
+    if: always() && github.event_name != 'pull_request'
+    needs: [test, firmware]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { pattern: "*-log", merge-multiple: true, path: logs }
+      - run: |
+          cd logs
+          echo "Output of the last build, of ${GITHUB_SHA}. Tests: ${{ needs.test.result }}. Firmware: ${{ needs.firmware.result }}." > README.md
+          git init -q -b build-log
+          git add .
+          git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "Build of ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" build-log
+        env: { GH_TOKEN: "${{ github.token }}" }
