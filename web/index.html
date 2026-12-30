@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install the Tempus speaker</title>
+<script type="module" src="esp-web-tools/install-button.js"></script>
+<style>
+:root { color-scheme: light dark; --bg: #f4f3ef; --card: #fff; --ink: #23231f; --dim: #66655e; --line: #d9d7cf; --accent: #1f6f5c; --bad: #a8321f }
+@media (prefers-color-scheme: dark) { :root { --bg: #191a18; --card: #232522; --ink: #ecebe5; --dim: #a3a29a; --line: #3a3c38; --accent: #6fc3ac; --bad: #f08b78 } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 system-ui, sans-serif }
+main { max-width: 40rem; margin: 0 auto; padding: 2rem 1rem 4rem }
+h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 .5rem } h2 { font-size: 1.2rem; margin: 2.25rem 0 .5rem }
+.dim { color: var(--dim) }
+.warn { border: 2px solid var(--bad); border-radius: 10px; padding: .8rem 1rem; margin: 1.5rem 0 }
+.warn strong { color: var(--bad) }
+li { margin: .4rem 0 }
+button { font: inherit; font-weight: 600; padding: .75rem 1.4rem; border-radius: 8px; border: 0; background: var(--accent); color: var(--card); cursor: pointer }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+table { border-collapse: collapse; width: 100%; background: var(--card) } td, th { border: 1px solid var(--line); padding: .45rem .7rem; text-align: left }
+a { color: var(--accent) }
+</style>
+</head>
+<body>
+<main>
+<h1>Install the Tempus speaker</h1>
+<p>For an ESP32-S3 DevKitC-1 board. Version @VERSION@.</p>
+
+<div class="warn"><strong>Pull the plug first.</strong> If the board has a mains power supply connected, unplug that before you connect USB.</div>
+
+<ol>
+<li>Connect the board to this computer with a USB-C data cable. Either socket on the board works.</li>
+<li>Press the button and choose the port that appears.</li>
+<li>For a new board, say yes to erasing it. For an update, say no and the settings stay.</li>
+<li>Enter the name and password of your 2.4 GHz Wi-Fi when the page asks. They go straight to the board over the cable.</li>
+<li>Choose <em>Visit device</em> to give the speaker a name.</li>
+</ol>
+
+<esp-web-install-button manifest="manifest.json">
+<button slot="activate">Install</button>
+<p slot="unsupported"><strong>This browser cannot reach a USB board.</strong> Open the page in Chrome or Edge on a computer.</p>
+<p slot="not-allowed">This page has to be opened over https.</p>
+</esp-web-install-button>
+
+<h2>If something does not work</h2>
+<ul>
+<li><strong>No port appears:</strong> try another cable. Many USB-C cables only charge.</li>
+<li><strong>It cannot connect:</strong> hold BOOT, press and release RST, let go of BOOT, and try again. Press RST once when it is done.</li>
+<li><strong>It does not ask for Wi-Fi:</strong> press RST on the board, then press Install again and choose <em>Connect to Wi-Fi</em>.</li>
+</ul>
+
+<h2>Wiring for the yellow PCM5102 board</h2>
+<table>
+<tr><th>DAC</th><th>ESP32-S3</th></tr>
+<tr><td>VCC</td><td>5V</td></tr>
+<tr><td>GND, both</td><td>GND</td></tr>
+<tr><td>LRCK</td><td>14</td></tr>
+<tr><td>DATA</td><td>13</td></tr>
+<tr><td>BCK</td><td>12</td></tr>
+</table>
+
+<h2>Files</h2>
+<p class="dim">Update through the speaker's own page: <a href="firmware/tempus-speaker-update.bin" download>tempus-speaker-update.bin</a>.<br>
+Complete image for other flashing tools, address 0x0, erases the settings: <a href="firmware/tempus-speaker-install.bin" download>tempus-speaker-install.bin</a>.</p>
+</main>
+</body>
+</html>
