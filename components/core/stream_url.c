@@ -20,7 +20,7 @@ bool url_is_subsonic(const char *url) { return stream_path(url) != NULL; }
 
 static bool key_is(const char *p, size_t klen, const char *key) { return strlen(key) == klen && !strncmp(p, key, klen); }
 
-char *url_for_fetch(const char *url, const ts_config *c, int offset_s, bool must_convert) {
+char *url_for_fetch(const char *url, const app_config *c, int offset_s, url_ask ask) {
     const char *path = stream_path(url);
     if (!path) return xstrdup(url);
 
@@ -32,7 +32,7 @@ char *url_for_fetch(const char *url, const ts_config *c, int offset_s, bool must
     sb_addn(&b, path, (size_t)(q - path));
     char sep = '?';
     int offset = offset_s;
-    bool keep = c->keep_format && !must_convert;
+    bool keep = ask == ASK_AS_SET && c->format == FMT_KEEP, raw = ask == ASK_AS_SET && c->format == FMT_ORIGINAL;
     if (*q == '?') {
         for (const char *p = q + 1; *p && *p != '#';) {
             size_t w = strcspn(p, "&#"), k = strcspn(p, "=&#");
@@ -46,8 +46,8 @@ char *url_for_fetch(const char *url, const ts_config *c, int offset_s, bool must
         }
     }
     if (!keep) {
-        sb_fmt(&b, "%cformat=mp3", sep);
-        if (!must_convert) sb_fmt(&b, "&maxBitRate=%d", c->max_bitrate);
+        sb_fmt(&b, "%cformat=%s", sep, raw ? "raw" : "mp3");
+        if (!raw && ask != ASK_ANY_MP3) sb_fmt(&b, "&maxBitRate=%d", c->max_bitrate);
         sep = '&';
     }
     if (offset > 0) sb_fmt(&b, "%ctimeOffset=%d", sep, offset);

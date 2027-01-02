@@ -190,7 +190,7 @@ static http_err open_once(http_stream *h, const char *url, int64_t from, char **
     sb_addn(&b, u.path, strcspn(u.path, "#"));
     sb_fmt(&b, strchr(u.host, ':') ? " HTTP/1.1\r\nHost: [%s]" : " HTTP/1.1\r\nHost: %s", u.host);
     if (u.port != 80) sb_fmt(&b, ":%d", u.port);
-    sb_add(&b, "\r\nUser-Agent: tempus-speaker\r\nAccept: */*\r\nConnection: close\r\n");
+    sb_add(&b, "\r\nUser-Agent: upnp-esp32\r\nAccept: */*\r\nConnection: close\r\n");
     if (from > 0) sb_fmt(&b, "Range: bytes=%lld-\r\n", (long long)from);
     sb_add(&b, "\r\n");
     int r = b.oom ? HTTP_BROKEN : send_all(fd, b.s, (int)b.len, CONNECT_MS, h->abort, h->arg);

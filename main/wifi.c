@@ -1,12 +1,14 @@
 #include "board.h"
 #include "esp_event.h"
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/semphr.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -39,6 +41,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         const wifi_event_sta_disconnected_t *d = data;
         xEventGroupClearBits(bits, ONLINE);
+        address_offline();
         if (trying) {
             if (d->reason == WIFI_REASON_ASSOC_LEAVE) return;       // our own disconnect from the old network
             if (++attempts < 3) esp_wifi_connect();
@@ -57,7 +60,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     }
 }
 
-void wifi_init(const char *hostname) {
+void wifi_init(const char *hostname, const net_address *a) {
     bits = xEventGroupCreate();
     busy = xSemaphoreCreateMutex();
     esp_timer_create_args_t t = {.callback = retry_now, .name = "wifi retry"};
@@ -66,6 +69,7 @@ void wifi_init(const char *hostname) {
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     netif = esp_netif_create_default_wifi_sta();
     esp_netif_set_hostname(netif, hostname);
+    address_init(netif, IP_EVENT_STA_GOT_IP, a);
     wifi_init_config_t c = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&c));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL));
@@ -79,15 +83,23 @@ void wifi_init(const char *hostname) {
 }
 
 bool port_local_ip(char out[16]) {
-    esp_netif_ip_info_t i;
-    if (!bits || !(xEventGroupGetBits(bits) & ONLINE) || esp_netif_get_ip_info(netif, &i) != ESP_OK || !i.ip.addr) return false;
-    esp_ip4addr_ntoa(&i.ip, out, 16);
+    net_address now;
+    if (!bits || !(xEventGroupGetBits(bits) & ONLINE) || !address_get(&now)) return false;
+    memcpy(out, now.ip, 16);
     return true;
 }
 
-int wifi_rssi(void) {
-    int r = 0;
-    return xEventGroupGetBits(bits) & ONLINE && esp_wifi_sta_get_rssi(&r) == ESP_OK ? r : 0;
+void wifi_network(net_info *out) {
+    wifi_ap_record_t ap;
+    uint8_t m[6];
+    memset(out, 0, sizeof *out);
+    address_get(&out->now);
+    if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+        copy_str(out->ssid, sizeof out->ssid, (const char *)ap.ssid);
+        out->rssi = ap.rssi;
+    }
+    esp_read_mac(m, ESP_MAC_WIFI_STA);
+    snprintf(out->mac, sizeof out->mac, MACSTR, MAC2STR(m));
 }
 
 bool wifi_try(const char *ssid, const char *password) {

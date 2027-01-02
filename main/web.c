@@ -84,7 +84,7 @@ static esp_err_t update(httpd_req_t *r) {
         const esp_app_desc_t *me = esp_app_get_description();
         if ((uint8_t)buf[0] != ESP_IMAGE_HEADER_MAGIC || d->magic_word != ESP_APP_DESC_MAGIC_WORD ||
             strncmp(d->project_name, me->project_name, sizeof d->project_name))
-            err = "This is not an update file for the speaker. Use tempus-speaker-update.bin.";
+            err = "This is not an update file for the speaker. Use upnp-esp32-s3.bin.";
         else if (esp_ota_begin(to, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK) err = "The update could not be started.";
     }
     if (!err) {

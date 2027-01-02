@@ -141,7 +141,8 @@ static void SelectPreset(call *c) { (void)c; }
 
 static void GetProtocolInfo(call *c) {
     out_str(c, "Source", "");
-    out_str(c, "Sink", "http-get:*:audio/mpeg:*,http-get:*:audio/mp3:*,http-get:*:audio/mpeg:DLNA.ORG_PN=MP3");
+    out_str(c, "Sink", "http-get:*:audio/mpeg:*,http-get:*:audio/mp3:*,http-get:*:audio/mpeg:DLNA.ORG_PN=MP3,"
+                       "http-get:*:audio/flac:*,http-get:*:audio/x-flac:*");
 }
 static void GetCurrentConnectionIDs(call *c) { out_str(c, "ConnectionIDs", "0"); }
 static void GetCurrentConnectionInfo(call *c) {

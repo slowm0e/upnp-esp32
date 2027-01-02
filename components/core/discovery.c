@@ -58,7 +58,7 @@ int ssdp_answer(app *a, const char *packet, const char *ip, sbuf out[], int max,
         usn(a, i, u, sizeof u);
         out[n] = (sbuf){0};
         sb_fmt(&out[n++], "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=%d\r\nEXT:\r\nLOCATION: http://%s:%d/desc.xml\r\n"
-                          "SERVER: FreeRTOS UPnP/1.0 tempus-speaker/%s\r\nST: %s\r\nUSN: %s\r\n\r\n",
+                          "SERVER: FreeRTOS UPnP/1.0 upnp-esp32/%s\r\nST: %s\r\nUSN: %s\r\n\r\n",
                MAX_AGE, ip, a->http_port, a->version, t, u);
     }
     return n;
@@ -78,7 +78,7 @@ static void announce(app *a, int fd, const char *ip, bool alive) {
         sbuf b = {0};
         sb_fmt(&b, "NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nNT: %s\r\nNTS: %s\r\nUSN: %s\r\n",
                targets[i] ? targets[i] : a->udn, alive ? "ssdp:alive" : "ssdp:byebye", u);
-        if (alive) sb_fmt(&b, "CACHE-CONTROL: max-age=%d\r\nLOCATION: http://%s:%d/desc.xml\r\nSERVER: FreeRTOS UPnP/1.0 tempus-speaker/%s\r\n",
+        if (alive) sb_fmt(&b, "CACHE-CONTROL: max-age=%d\r\nLOCATION: http://%s:%d/desc.xml\r\nSERVER: FreeRTOS UPnP/1.0 upnp-esp32/%s\r\n",
                           MAX_AGE, ip, a->http_port, a->version);
         sb_add(&b, "\r\n");
         if (!b.oom) sendto(fd, b.s, b.len, 0, (struct sockaddr *)&to, sizeof to);

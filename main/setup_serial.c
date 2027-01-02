@@ -26,7 +26,7 @@ static bool my_url(void *arg, char *out, int cap) {
 static void do_scan(void *arg, void (*found)(void *, const char *, int, bool), void *ctx) { (void)arg; wifi_scan(found, ctx); }
 static void my_name(void *arg, char *out, int cap) {
     (void)arg;
-    ts_config c;
+    app_config c;
     app_get_config(A, &c);
     copy_str(out, (size_t)cap, c.name);
 }

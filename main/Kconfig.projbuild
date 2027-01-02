@@ -1,73 +1,76 @@
-menu "Tempus speaker"
+menu "UPnP speaker"
 
-    config TS_NAME
+    config SPEAKER_NAME
         string "Name"
         default "ESP Speaker"
         help
-            Shown in Tempus. This and every setting below that is not a pin can be changed
+            Shown in the apps. This and every setting below that is not a pin can be changed
             later on the speaker's own web page; what is set here is only where it starts.
 
-    choice TS_CHANNEL_MODE
-        prompt "Channels"
-        default TS_CHANNELS_STEREO
-        config TS_CHANNELS_STEREO
-            bool "stereo"
-        config TS_CHANNELS_MONO
-            bool "mono (left and right mixed)"
-        config TS_CHANNELS_LEFT
-            bool "left only"
-        config TS_CHANNELS_RIGHT
-            bool "right only"
-    endchoice
+    config SPEAKER_MONO
+        bool "Mono: left and right mixed, for a single speaker"
+        default n
 
-    config TS_SERVER_URL
-        string "Music server address on the local network"
+    config SPEAKER_LOUDNESS
+        bool "Loudness: +6 dB bass and +3 dB treble"
+        default n
+
+    config SPEAKER_SERVER_URL
+        string "Subsonic server address on the local network"
         default ""
         help
-            A Subsonic server, for example http://192.168.1.10:4747. Needed when Tempus uses an https address.
-            Empty means: fetch from the address Tempus sends.
+            A Subsonic server, for example http://192.168.1.10:4747. Needed when the app uses an https address.
+            Empty means: fetch from the address the app sends.
 
-    config TS_KEEP_FORMAT
-        bool "Leave the format to the phone"
-        default n
+    choice SPEAKER_FORMAT
+        prompt "Audio format"
+        default SPEAKER_FORMAT_ORIGINAL
         help
-            The speaker plays MP3. Anything else the phone asks for is still converted by the server.
+            Anything but MP3 and FLAC up to 48 kHz is converted to MP3 by the server in every case.
+        config SPEAKER_FORMAT_ORIGINAL
+            bool "the original file, MP3 or FLAC"
+        config SPEAKER_FORMAT_MP3
+            bool "always MP3"
+        config SPEAKER_FORMAT_KEEP
+            bool "as the phone asks"
+    endchoice
 
-    config TS_MAX_BITRATE
-        int "MP3 bitrate in kbps"
-        range 32 320
+    config SPEAKER_MAX_BITRATE
+        int "MP3 quality: 128, 192 or 320 kbps"
+        range 128 320
         default 192
 
-    config TS_VOL_START
+    config SPEAKER_VOL_START
         int "Volume after power-on"
         range 0 100
         default 30
 
-    config TS_VOL_MAX
+    config SPEAKER_VOL_MAX
         int "Highest volume allowed"
         range 1 100
         default 100
 
-    config TS_BUFFER_KB
+    config SPEAKER_BUFFER_KB
         int "Audio buffer in PSRAM (kB)"
         range 64 1536
-        default 512
+        default 1280
         help
-            512 kB is about 20 seconds at 192 kbps.
+            1280 kB is about 10 seconds of FLAC in CD quality, or 50 seconds of MP3 at 192 kbps.
+            FLAC needs at least 512.
 
-    config TS_PIN_BCK
+    config SPEAKER_PIN_BCK
         int "I2S pin to BCK"
         range 0 48
         default 12
-    config TS_PIN_LRCK
+    config SPEAKER_PIN_LRCK
         int "I2S pin to LRCK"
         range 0 48
         default 14
-    config TS_PIN_DATA
+    config SPEAKER_PIN_DATA
         int "I2S pin to DATA (DIN)"
         range 0 48
         default 13
-    config TS_PIN_MUTE
+    config SPEAKER_PIN_MUTE
         int "Pin to the DAC's XSMT mute input, -1 when there is none"
         range -1 48
         default -1

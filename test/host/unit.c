@@ -1,5 +1,6 @@
 // Tests of the parts that need no network.
 #include "app.h"
+#include "loudness.h"
 #include "improv.h"
 #include "stream_url.h"
 #include <math.h>
@@ -17,24 +18,27 @@ static bool eq_free(char *got, const char *want) {
 }
 
 static void urls(void) {
-    ts_config c = {.max_bitrate = 192};
+    app_config c = {.max_bitrate = 192};
     const char *https = "https://music.example.com/rest/stream?u=me&s=ab&t=cd&v=1.15&c=Tempus&maxBitRate=0&format=raw&id=42";
-    CHECK(eq_free(url_for_fetch(https, &c, 0, false), "https://music.example.com/rest/stream?u=me&s=ab&t=cd&v=1.15&c=Tempus&id=42&format=mp3&maxBitRate=192"));
+    CHECK(eq_free(url_for_fetch(https, &c, 0, ASK_AS_SET), "https://music.example.com/rest/stream?u=me&s=ab&t=cd&v=1.15&c=Tempus&id=42&format=mp3&maxBitRate=192"));
     strcpy(c.server_url, "http://192.168.1.10:4747");
-    CHECK(eq_free(url_for_fetch(https, &c, 0, false), "http://192.168.1.10:4747/rest/stream?u=me&s=ab&t=cd&v=1.15&c=Tempus&id=42&format=mp3&maxBitRate=192"));
-    CHECK(eq_free(url_for_fetch(https, &c, 90, false), "http://192.168.1.10:4747/rest/stream?u=me&s=ab&t=cd&v=1.15&c=Tempus&id=42&format=mp3&maxBitRate=192&timeOffset=90"));
-    CHECK(eq_free(url_for_fetch("http://h/music/rest/stream.view?timeOffset=30&id=1&estimateContentLength=true", &c, 60, false),
+    CHECK(eq_free(url_for_fetch(https, &c, 0, ASK_AS_SET), "http://192.168.1.10:4747/rest/stream?u=me&s=ab&t=cd&v=1.15&c=Tempus&id=42&format=mp3&maxBitRate=192"));
+    CHECK(eq_free(url_for_fetch(https, &c, 90, ASK_AS_SET), "http://192.168.1.10:4747/rest/stream?u=me&s=ab&t=cd&v=1.15&c=Tempus&id=42&format=mp3&maxBitRate=192&timeOffset=90"));
+    CHECK(eq_free(url_for_fetch("http://h/music/rest/stream.view?timeOffset=30&id=1&estimateContentLength=true", &c, 60, ASK_AS_SET),
                   "http://192.168.1.10:4747/rest/stream.view?id=1&format=mp3&maxBitRate=192&timeOffset=90"));
     // A parameter whose name only contains "format" stays, and so does a value with an encoded '&'.
-    CHECK(eq_free(url_for_fetch("http://h/rest/stream?xformat=1&u=a%26format=b", &c, 0, false),
+    CHECK(eq_free(url_for_fetch("http://h/rest/stream?xformat=1&u=a%26format=b", &c, 0, ASK_AS_SET),
                   "http://192.168.1.10:4747/rest/stream?xformat=1&u=a%26format=b&format=mp3&maxBitRate=192"));
     // Radio stations and other servers are left alone.
-    CHECK(eq_free(url_for_fetch("http://radio.example/live.mp3?format=raw", &c, 0, false), "http://radio.example/live.mp3?format=raw"));
-    CHECK(eq_free(url_for_fetch("http://evil/x?y=/rest/stream", &c, 0, false), "http://evil/x?y=/rest/stream"));
+    CHECK(eq_free(url_for_fetch("http://radio.example/live.mp3?format=raw", &c, 0, ASK_AS_SET), "http://radio.example/live.mp3?format=raw"));
+    CHECK(eq_free(url_for_fetch("http://evil/x?y=/rest/stream", &c, 0, ASK_AS_SET), "http://evil/x?y=/rest/stream"));
     CHECK(!url_is_subsonic("http://h/rest/streamer?id=1") && !url_is_subsonic("") && !url_is_subsonic("nonsense"));
-    c.keep_format = true;
-    CHECK(eq_free(url_for_fetch("http://h/rest/stream?format=mp3&maxBitRate=128&id=1", &c, 0, false), "http://192.168.1.10:4747/rest/stream?format=mp3&maxBitRate=128&id=1"));
-    CHECK(eq_free(url_for_fetch("http://h/rest/stream?format=raw&maxBitRate=0&id=pe-7", &c, 60, true), "http://192.168.1.10:4747/rest/stream?id=pe-7&format=mp3&timeOffset=60"));
+    c.format = FMT_ORIGINAL;
+    CHECK(eq_free(url_for_fetch("http://h/rest/stream?format=mp3&maxBitRate=128&id=1", &c, 0, ASK_AS_SET), "http://192.168.1.10:4747/rest/stream?id=1&format=raw"));
+    CHECK(eq_free(url_for_fetch("http://h/rest/stream?format=raw&id=1", &c, 7, ASK_MP3), "http://192.168.1.10:4747/rest/stream?id=1&format=mp3&maxBitRate=192&timeOffset=7"));
+    c.format = FMT_KEEP;
+    CHECK(eq_free(url_for_fetch("http://h/rest/stream?format=mp3&maxBitRate=128&id=1", &c, 0, ASK_AS_SET), "http://192.168.1.10:4747/rest/stream?format=mp3&maxBitRate=128&id=1"));
+    CHECK(eq_free(url_for_fetch("http://h/rest/stream?format=raw&maxBitRate=0&id=pe-7", &c, 60, ASK_ANY_MP3), "http://192.168.1.10:4747/rest/stream?id=pe-7&format=mp3&timeOffset=60"));
     CHECK(eq_free(url_redacted(https), "https://music.example.com/rest/stream"));
     CHECK(eq_free(url_redacted("http://bob:secret@radio/x@y?p=1"), "http://radio/x@y"));
 }
@@ -67,9 +71,9 @@ static void settings(void) {
     config_hostname("Køkken & Bad", h, sizeof h); CHECK(!strcmp(h, "koekken-bad"));
     config_hostname("  ♫  ", h, sizeof h); CHECK(!strcmp(h, "esp-speaker"));
     config_hostname("A very long name that goes on and on for ever", h, sizeof h); CHECK(strlen(h) <= 32);
-    ts_config c = {.name = " ", .server_url = "https://x", .max_bitrate = 9999, .vol_start = 90, .vol_max = 50, .channels = 9};
+    app_config c = {.name = " ", .server_url = "https://x", .max_bitrate = 9999, .vol_start = 90, .vol_max = 50};
     config_sanitize(&c);
-    CHECK(!strcmp(c.name, "ESP Speaker") && !*c.server_url && c.max_bitrate == 320 && c.vol_start == 50 && c.channels == CH_STEREO);
+    CHECK(!strcmp(c.name, "ESP Speaker") && !*c.server_url && c.max_bitrate == 320 && c.vol_start == 50);
     strcpy(c.server_url, "http://10.0.0.2:4533/music//");
     config_sanitize(&c);
     CHECK(!strcmp(c.server_url, "http://10.0.0.2:4533/music"));
@@ -140,7 +144,44 @@ static void mdns(void) {
     }
 }
 
+// The gain of the usual biquad shelf (RBJ cookbook), which is what CamillaDSP uses.
+static double shelf_db(double f, double f0, double db, double q, double rate, int high) {
+    double A = pow(10, db / 40), w = 2 * M_PI * f0 / rate, c = cos(w), al = sin(w) / (2 * q), s = 2 * sqrt(A) * al, h = high ? -1 : 1;
+    double b0 = A * ((A + 1) - h * (A - 1) * c + s), b1 = h * 2 * A * ((A - 1) - h * (A + 1) * c), b2 = A * ((A + 1) - h * (A - 1) * c - s);
+    double a0 = (A + 1) + h * (A - 1) * c + s, a1 = -h * 2 * ((A - 1) + h * (A + 1) * c), a2 = (A + 1) + h * (A - 1) * c - s;
+    double x = 2 * M_PI * f / rate, br = b0 + b1 * cos(x) + b2 * cos(2 * x), bi = b1 * sin(x) + b2 * sin(2 * x);
+    double ar = a0 + a1 * cos(x) + a2 * cos(2 * x), ai = a1 * sin(x) + a2 * sin(2 * x);
+    return 10 * log10((br * br + bi * bi) / (ar * ar + ai * ai));
+}
+
+static void test_loudness(void) {
+    static const double hz[] = {20, 50, 100, 200, 500, 1000, 3000, 8000, 12000, 15000};
+    static float pcm[2 * 1152];
+    for (int rate = 32000; rate <= 48000; rate += rate == 32000 ? 12100 : 3900)
+        for (int mono = 0; mono < 2; mono++)
+            for (int k = 0; k < 10; k++) {
+                loudness l = {0};
+                double re[2] = {0}, im[2] = {0};
+                long t = 0, used = 0;
+                for (int block = 0; block < 120; block++) {
+                    for (int i = 0; i < 1152; i++, t++) pcm[2 * i] = pcm[2 * i + 1] = (float)(0.3 * sin(2 * M_PI * hz[k] * (double)t / rate));
+                    loudness_run(&l, pcm, 1152, rate, mono, 1);
+                    if (block < 20) continue;
+                    for (int i = 0; i < 1152; i++, used++)
+                        for (int ch = 0; ch < 2; ch++) {
+                            double x = 2 * M_PI * hz[k] * (double)(t - 1152 + i) / rate;
+                            re[ch] += pcm[2 * i + ch] * cos(x);
+                            im[ch] += pcm[2 * i + ch] * sin(x);
+                        }
+                }
+                double want = shelf_db(hz[k], 100, 6, 0.7, rate, 0) + shelf_db(hz[k], 8000, 3, 0.7, rate, 1);
+                for (int ch = 0; ch < 2; ch++) CHECK(fabs(20 * log10(hypot(re[ch], im[ch]) * 2 / (double)used / 0.3) - want) < 0.05);
+            }
+    CHECK(fabs(shelf_db(20, 100, 6, 0.7, 44100, 0) - 6) < 0.2 && fabs(shelf_db(20000, 8000, 3, 0.7, 44100, 1) - 3) < 0.1);
+}
+
 int main(void) {
+    test_loudness();
     urls(); xml(); settings(); volume(); improv(); mdns();
     printf("%d checks, %d failed\n", count, failed);
     return failed != 0;

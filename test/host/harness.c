@@ -75,7 +75,13 @@ static void write_audio(const int32_t *lr, int n) {
 
 // ---- web server
 static app A;
-static void saved(const ts_config *c) { port_log('I', "SAVED %s", c->name); }
+static void saved(const app_config *c) { port_log('I', "SAVED %s %s", c->name, c->address.fixed ? c->address.ip : "auto"); }
+static void network(net_info *n) {
+    app_config c;
+    app_get_config(&A, &c);
+    *n = (net_info){.now = {c.address.fixed, "192.168.0.31", "255.255.255.0", "192.168.0.1", "192.168.0.1"}, .ssid = "Home", .mac = "aa:bb:cc:dd:ee:ff", .rssi = -49};
+}
+static bool ip_taken(const char *ip) { return !strcmp(ip, "192.168.0.10"); }
 
 static void head(const char *buf, const char *name, char *out, size_t cap) {
     size_t n = strlen(name);
@@ -155,16 +161,17 @@ done:
 int main(int argc, char **argv) {
     if (argc < 4) return 2;
     srandom((unsigned)time(NULL) ^ (unsigned)getpid());
-    A.cfg = (ts_config){.name = "Køkken", .max_bitrate = 192, .vol_start = 30, .vol_max = 100};
-    int ring = 512 * 1024;
+    A.cfg = (app_config){.name = "Køkken", .format = FMT_MP3, .max_bitrate = 192, .vol_start = 30, .vol_max = 100};
+    int ring = 1280 * 1024;
     for (int i = 4; i < argc; i++) {
         char *v = strchr(argv[i], '=');
         *v++ = 0;
         if (!strcmp(argv[i], "server")) copy_str(A.cfg.server_url, sizeof A.cfg.server_url, v);
-        if (!strcmp(argv[i], "channels")) channel_mode_parse(v, &A.cfg.channels);
+        if (!strcmp(argv[i], "channels")) A.cfg.mono = !strcmp(v, "mono");
+        if (!strcmp(argv[i], "loudness")) A.cfg.loudness = atoi(v);
         if (!strcmp(argv[i], "volmax")) A.cfg.vol_max = atoi(v);
         if (!strcmp(argv[i], "volstart")) A.cfg.vol_start = atoi(v);
-        if (!strcmp(argv[i], "keep")) A.cfg.keep_format = atoi(v);
+        if (!strcmp(argv[i], "format")) format_parse(v, &A.cfg.format);
         if (!strcmp(argv[i], "ring")) ring = atoi(v);
     }
     A.http_port = atoi(argv[1]);
@@ -172,6 +179,8 @@ int main(int argc, char **argv) {
     strcpy(A.udn, "uuid:7e3b5c1a-0000-4000-8000-aabbccddeeff");
     strcpy(A.version, "test");
     A.save_config = saved;
+    A.network = network;
+    A.ip_taken = ip_taken;
     raw = fopen(argv[3], "wb");
     audio_ops ops = {set_rate, write_audio, DMA};
     if (!raw || !app_start(&A, &ops, ring)) return 1;

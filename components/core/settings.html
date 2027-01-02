@@ -2,59 +2,175 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Speaker</title>
 <style>
-:root{color-scheme:light dark;--bg:#f4f3ef;--card:#fff;--ink:#23231f;--dim:#66655e;--line:#d9d7cf;--accent:#1f6f5c;--bad:#a8321f}
-@media(prefers-color-scheme:dark){:root{--bg:#191a18;--card:#232522;--ink:#ecebe5;--dim:#a3a29a;--line:#3a3c38;--accent:#6fc3ac;--bad:#f08b78}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:34rem;margin:0 auto;padding:1.25rem 1rem 3rem}h1{font-size:1.5rem;margin:.25rem 0 0}h2{font-size:1.05rem;margin:0 0 .75rem}
-section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-top:1rem}
-label{display:block;margin:.9rem 0 .25rem;font-weight:600}small{display:block;color:var(--dim);font-size:.875rem;margin-top:.25rem}
-input,select{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:.55rem .6rem}
-input[type=range]{padding:0;accent-color:var(--accent)}input[type=file]{padding:.4rem}
-button{font:inherit;font-weight:600;padding:.6rem 1rem;border-radius:7px;border:1px solid var(--accent);background:none;color:var(--accent);cursor:pointer}
-button.main{background:var(--accent);color:var(--card)}button:disabled{opacity:.5}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.row{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 1rem}
-.dim{color:var(--dim)}.bad{color:var(--bad)}p{margin:.25rem 0;overflow-wrap:anywhere}#msg{min-height:1.5em}
+:root{color-scheme:dark;--ink:#dadada;--dim:#969696;--line:#363636;--well:#111;--bad:#ef8f7f}
+*{box-sizing:border-box}
+html{background:#0b0b0b}
+body{margin:0;min-height:100vh;background:linear-gradient(#1b1b1b,#0b0b0b);color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:498px;margin:auto;padding:40px 16px}
+h1{font-size:36px;line-height:1.2;margin:0 0 16px;text-align:center;overflow-wrap:anywhere}
+h2{font-size:16px;margin:0 0 12px}
+section{background:linear-gradient(#232323,#1c1c1c);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:14px}
+p{margin:10px 0 0;overflow-wrap:anywhere}
+p:empty{display:none}
+label,small,dt,summary{color:var(--dim);font-size:13px}
+label,small{display:block;margin:12px 0 4px}
+h2+label{margin-top:0}
+b{color:var(--ink);font-weight:600}
+input{width:100%;height:44px;padding:0 13px;font:inherit;color:inherit;background:var(--well);border:1px solid var(--line);border-radius:10px}
+input[type=range]{height:28px;padding:0;border:0;background:none;accent-color:#8c8c8c}
+input[type=file]{height:auto;padding:10px}
+button,.pick :checked+span{color:#eee;font-weight:600;background:linear-gradient(#5a5a5a,#3e3e3e);border:1px solid #626262}
+button{width:100%;height:46px;margin-top:14px;font:inherit;font-weight:600;border-radius:23px;cursor:pointer}
+button:hover{filter:brightness(1.12)}
+button:disabled{opacity:.5}
+.pick{display:flex;gap:8px;border:0;margin:0;padding:0}
+.pick label{flex:1;margin:0;cursor:pointer;position:relative}
+.pick input{position:absolute;inset:0;opacity:0;height:100%}
+.pick span{display:grid;place-items:center;height:40px;background:var(--well);border:1px solid var(--line);border-radius:10px}
+.pick :checked+span{background:linear-gradient(#707070,#4e4e4e);border-color:#8a8a8a}
+.pick+.pick{margin-top:8px}
+.two{display:flex;gap:8px}
+:focus-visible,.pick :focus-visible+span{outline:2px solid #aaa;outline-offset:2px}
+form:has([value=auto]:checked) .manual{display:none}
+summary{cursor:pointer;margin-top:12px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:5px 16px;margin:0}
+dd{margin:0;text-align:right;font-size:13px;overflow-wrap:anywhere}
+.bad{color:var(--bad)}
+footer{text-align:center}
+a{color:var(--dim)}
 </style></head><body><main>
-<h1 id="title">Speaker</h1><p class="dim" id="sub">Connecting…</p>
-<section><h2>Now</h2><p id="now">–</p><p class="bad" id="err"></p>
-<label for="vol">Volume <span id="voln"></span></label><input type="range" id="vol" min="0" max="100">
-<div class="row"><button id="stop">Stop</button><button id="tone">Test tone</button></div>
-<small>The test tone is two quiet seconds at the current volume, to check the wiring. It only plays while nothing else does.</small></section>
-<section><h2>Settings</h2><form id="f">
-<label for="name">Name</label><input id="name" name="name" maxlength="40" required><small>Shown in Tempus.</small>
-<label for="server_url">Music server address on your network</label><input id="server_url" name="server_url" inputmode="url" placeholder="http://192.168.1.10:4747">
-<small>Needed when Tempus uses an https address. Leave empty to fetch from the address Tempus sends.</small>
-<label for="channels">Channels</label><select id="channels" name="channels"><option value="stereo">Stereo</option><option value="mono">Mono: both channels mixed, for a single speaker</option><option value="left">Left only</option><option value="right">Right only</option></select>
-<div class="two"><div><label for="vol_start">Volume after power-on</label><input type="number" id="vol_start" name="vol_start" min="0" max="100"></div>
-<div><label for="vol_max">Highest volume allowed</label><input type="number" id="vol_max" name="vol_max" min="1" max="100"></div>
-<div><label for="format">Format</label><select id="format" name="format"><option value="mp3">Always MP3</option><option value="keep">As the phone asks</option></select></div>
-<div><label for="max_bitrate">MP3 quality, kbps</label><input type="number" id="max_bitrate" name="max_bitrate" min="32" max="320"></div></div>
-<small>The speaker plays MP3. The server converts everything else.</small>
-<div class="row"><button class="main">Save</button></div><p id="msg" role="status"></p></form></section>
-<section><h2>Update</h2><label for="bin">Firmware file (tempus-speaker-update.bin)</label><input type="file" id="bin" accept=".bin">
-<div class="row"><button id="up">Install update</button></div><p id="upmsg" role="status"></p><p class="dim" id="tech"></p></section>
+<h1 id="title">Speaker</h1>
+<section><h2 id="state">Connecting…</h2><div id="now"></div><p class="bad" id="error"></p>
+<label for="volume">Volume: <b></b></label><input type="range" id="volume" max="100">
+<div class="two"><button id="stop">Stop</button><button id="tone">Test tone</button></div></section>
+
+<section><form><h2 id="label">UPnP AV name</h2><input aria-labelledby="label" name="name" maxlength="40" required>
+<button>Save name</button><p role="status"></p></form></section>
+
+<section><form class="live"><h2>DSP</h2><fieldset class="pick" aria-label="DSP">
+<label><input type="radio" name="channels" value="stereo"><span>Stereo</span></label>
+<label><input type="radio" name="channels" value="mono"><span>Mono</span></label></fieldset>
+<small>Mono is for a single speaker.</small>
+<h2 style="margin-top:18px">Loudness</h2><fieldset class="pick" aria-label="Loudness">
+<label><input type="radio" name="loudness" value="off"><span>Off</span></label>
+<label><input type="radio" name="loudness" value="on"><span>On</span></label></fieldset>
+<small>Bass +6 dB, treble +3 dB.</small><p role="status"></p></form></section>
+
+<section><form><h2>Volume limits</h2>
+<label for="vol_start">After power-on: <b></b></label><input type="range" id="vol_start" name="vol_start" max="100">
+<label for="vol_max">With the phone at 100 %: <b></b></label><input type="range" id="vol_max" name="vol_max" min="1" max="100">
+<button>Save volume limits</button><p role="status"></p></form></section>
+
+<section><form class="live"><h2>Format</h2><fieldset class="pick" aria-label="Format">
+<label><input type="radio" name="format" value="original"><span>Original</span></label>
+<label><input type="radio" name="format" value="mp3"><span>MP3</span></label>
+<label><input type="radio" name="format" value="keep"><span>Phone</span></label></fieldset>
+<small>Original: FLAC and MP3 as they are.<br>MP3: everything as MP3, for weak Wi-Fi.<br>Phone: what the app asks for.<br>For Subsonic servers, from the next track.</small>
+<h2 style="margin-top:18px">MP3 quality</h2><fieldset class="pick" aria-label="MP3 quality">
+<label><input type="radio" name="max_bitrate" value="128"><span>128</span></label>
+<label><input type="radio" name="max_bitrate" value="192"><span>192</span></label>
+<label><input type="radio" name="max_bitrate" value="320"><span>320</span></label></fieldset>
+<small>For audio the server converts.</small><p role="status"></p></form></section>
+
+<section id="server" hidden><form><h2>Subsonic server</h2><label for="server_url">Address on your network</label>
+<input id="server_url" name="server_url" inputmode="url" placeholder="http://192.168.1.10:4747">
+<small>The app uses an https address, which the speaker cannot open.</small><button>Save server</button><p role="status"></p></form></section>
+
+<section><form id="net"><h2>IP address</h2><fieldset class="pick" aria-label="IP address">
+<label><input type="radio" name="address" value="auto"><span>Automatic</span></label>
+<label><input type="radio" name="address" value="fixed"><span>Fixed</span></label></fieldset>
+<div class="manual"><label for="ip">IP address</label><input id="ip" name="ip" inputmode="decimal">
+<small>Choose one that your router doesn't give to other devices.</small>
+<details><summary>Subnet mask, router and DNS</summary>
+<label for="mask">Subnet mask</label><input id="mask" name="mask" inputmode="decimal">
+<label for="router">Router</label><input id="router" name="router" inputmode="decimal">
+<label for="dns">DNS</label><input id="dns" name="dns" inputmode="decimal"></details></div>
+<p class="bad" id="borrowed"></p><button>Save address</button><p role="status"></p></form></section>
+
+<section><form id="update"><h2>Update</h2><label for="bin">upnp-esp32-s3.bin</label><input type="file" id="bin" accept=".bin" required>
+<button>Install update</button><p role="status"></p></form></section>
+
+<section><h2>System</h2><dl id="system"></dl></section>
+<footer><a href="https://github.com/slowm0e/upnp-esp32" target="_blank" rel="noopener">upnp-esp32 on GitHub</a></footer>
 </main><script>
-const $=i=>document.getElementById(i),H={'X-Speaker':'1'};let first=true,volBusy=0;
-const post=(p,b)=>fetch('/api/'+p,{method:'POST',headers:H,body:b});
-const t=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-const words={NO_MEDIA_PRESENT:'Nothing loaded',STOPPED:'Stopped',TRANSITIONING:'Loading…',PLAYING:'Playing',PAUSED_PLAYBACK:'Paused'};
-function show(s){$('title').textContent=document.title=s.name;$('sub').textContent='http://'+s.hostname+'.local/';
-const what=[s.title,s.artist].filter(Boolean).join(' – ');
-$('now').textContent=words[s.state]+(what?': '+what:'')+(s.state=='PLAYING'||s.state=='PAUSED_PLAYBACK'?' ('+t(s.position)+(s.duration?' of '+t(s.duration):'')+')':'');
-$('err').textContent=s.error?'Last problem: '+s.error+'.':'';
-if(Date.now()>volBusy){$('vol').value=s.volume;$('voln').textContent=s.volume}
-$('tech').textContent='Version '+s.version+' · Wi-Fi '+s.rssi+' dBm · '+Math.round(s.free_ram/1024)+' KB free'+(s.load?' · decoder '+s.load+' %':'')+' · up '+Math.floor(s.uptime/60)+' min';
-if(first){first=false;for(const k of['name','server_url','channels','vol_start','vol_max','format','max_bitrate'])$(k).value=s[k]}}
-async function poll(){try{show(await(await fetch('/api/status')).json())}catch(e){$('sub').textContent='No contact with the speaker'}setTimeout(poll,2000)}
-$('vol').oninput=()=>{volBusy=Date.now()+1500;$('voln').textContent=$('vol').value};
-$('vol').onchange=()=>post('volume',new URLSearchParams({volume:$('vol').value}));
-$('stop').onclick=()=>post('stop');
-$('tone').onclick=async()=>{const r=await post('tone');if(!r.ok)$('err').textContent='Stop the music first.'};
-$('f').onsubmit=async e=>{e.preventDefault();$('msg').textContent='Saving…';try{const r=await post('settings',new URLSearchParams(new FormData($('f'))));const j=await r.json();
-if(!r.ok){$('msg').textContent=j.error;return}first=true;show(j);$('msg').textContent='Saved.'}catch(x){$('msg').textContent='Not saved: no contact with the speaker.'}};
-$('up').onclick=async()=>{const f=$('bin').files[0];if(!f){$('upmsg').textContent='Choose a file first.';return}
-$('up').disabled=true;$('upmsg').textContent='Installing. Keep the power on…';
-try{const r=await post('update',f);const j=await r.json();$('upmsg').textContent=r.ok?'Done. The speaker restarts now.':j.error}catch(x){$('upmsg').textContent='The connection was lost. Check the version below in a minute.'}$('up').disabled=false};
-poll();
+const $ = id => document.getElementById(id);
+const post = (what, body) => fetch('/api/' + what, {method: 'POST', headers: {'X-Speaker': '1'}, body});
+const time = ms => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+const states = {NO_MEDIA_PRESENT: 'Nothing loaded', STOPPED: 'Stopped', TRANSITIONING: 'Loading…', PLAYING: 'Playing', PAUSED_PLAYBACK: 'Paused'};
+let holdVolume = 0;
+
+const label = slider => slider.previousElementSibling.lastChild.textContent = slider.value;
+document.querySelectorAll('[type=range]').forEach(r => r.addEventListener('input', () => label(r)));
+
+function fill(form, s) {
+  for (const e of form.elements) {
+    if (!(e.name in s)) continue;
+    if (e.type == 'radio') e.checked = e.value == s[e.name];
+    else e.value = s[e.name];
+    if (e.type == 'range') label(e);
+  }
+}
+
+function show(s) {
+  $('title').textContent = document.title = s.name;
+  const on = s.state == 'PLAYING' || s.state == 'PAUSED_PLAYBACK';
+  $('state').textContent = states[s.state] + (on ? ' ' + time(s.position) + (s.duration ? ' of ' + time(s.duration) : '') : '');
+  $('now').textContent = [s.title, s.artist].filter(Boolean).join(' – ');
+  $('error').textContent = s.error && 'Last problem: ' + s.error + '.';
+  $('server').hidden = !s.ask_server;
+  $('borrowed').textContent = s.borrowed ? s.ip + ' did not work on this network, so the speaker uses ' + s.now_ip + ' for now.' : '';
+  if (Date.now() > holdVolume) { $('volume').value = s.volume; label($('volume')); }
+  $('system').replaceChildren(...[
+    ['Audio', s.codec ? [s.codec, s.bits && s.bits + ' bit', s.sample_rate / 1000 + ' kHz'].filter(Boolean).join(', ') : 'Nothing playing'],
+    ['CPU (Decoder, DSP)', s.load + ' %'],
+    ['Dropouts', String(s.dropouts)],
+    ['IP address', s.now_ip],
+    ['Web address', s.hostname + '.local'],
+    ['Wi-Fi network', s.ssid],
+    ['Wi-Fi signal', s.rssi && s.rssi + ' dBm, ' + (s.rssi >= -60 ? 'good' : s.rssi >= -72 ? 'fair' : 'weak')],
+    ['MAC address', s.mac],
+    ['Free memory', Math.round(s.free_ram / 1024) + ' kB'],
+    ['Uptime', s.uptime < 7200 ? Math.floor(s.uptime / 60) + ' min' : Math.floor(s.uptime / 3600) + ' hours'],
+    ['Version', s.version],
+  ].filter(row => row[1]).flatMap(([name, value]) => [Object.assign(document.createElement('dt'), {textContent: name}), Object.assign(document.createElement('dd'), {textContent: value})]));
+}
+
+async function save(form) {
+  const say = form.querySelector('[role=status]');
+  say.textContent = form.id == 'update' ? 'Installing. Keep the power on…' : 'Saving…';
+  try {
+    const r = form.id == 'update' ? await post('update', $('bin').files[0]) : await post('settings', new URLSearchParams(new FormData(form)));
+    const s = await r.json();
+    say.className = r.ok ? '' : 'bad';
+    if (!r.ok) { say.textContent = s.error; return; }
+    if (form.id == 'update') { say.textContent = 'Done. The speaker restarts now.'; return; }
+    fill(form, s);
+    show(s);
+    say.textContent = 'Saved.';
+    if (form.id != 'net' || (s.address == 'fixed' && s.ip == s.now_ip)) return;
+    const to = 'http://' + (s.address == 'fixed' ? s.ip : s.hostname + '.local') + '/';
+    say.textContent = 'Saved. This page moves to ' + to;
+    setTimeout(() => location = to, 6000);
+  } catch (e) { say.textContent = 'No contact with the speaker. Reload the page to see whether it worked.'; }
+}
+
+document.querySelectorAll('form').forEach(f => {
+  f.onsubmit = e => { e.preventDefault(); save(f); };
+  if (f.className == 'live') f.onchange = () => save(f);
+});
+$('volume').oninput = () => holdVolume = Date.now() + 1500;
+$('volume').onchange = () => post('volume', new URLSearchParams({volume: $('volume').value}));
+$('stop').onclick = () => post('stop');
+$('tone').onclick = async () => { if (!(await post('tone')).ok) $('error').textContent = 'Stop the music first.'; };
+
+async function poll(first) {
+  if (first || !document.hidden) try {
+    const s = await (await fetch('/api/status')).json();
+    show(s);
+    if (first) for (const f of document.forms) fill(f, s);
+    first = false;
+  } catch (e) { $('state').textContent = 'No contact with the speaker'; }
+  setTimeout(poll, 2000, first);
+}
+poll(true);
 </script></body></html>

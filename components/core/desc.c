@@ -115,14 +115,14 @@ bool desc_scpd(const char *which, sbuf *b) {
 
 void desc_device(app *a, sbuf *b) {
     static const struct { const char *type, *key; } sv[] = {{"AVTransport", "avt"}, {"RenderingControl", "rc"}, {"ConnectionManager", "cm"}};
-    ts_config c;
+    app_config c;
     app_get_config(a, &c);
     sb_add(b, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root xmlns=\"urn:schemas-upnp-org:device-1-0\">"
               "<specVersion><major>1</major><minor>0</minor></specVersion><device>"
               "<deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>");
     sb_xml(b, c.name);
     // Tempus changes its behaviour for some model names (Kodi), so this must stay a name of our own.
-    sb_fmt(b, "</friendlyName><manufacturer>tempus-speaker</manufacturer><modelName>tempus-speaker</modelName>"
+    sb_fmt(b, "</friendlyName><manufacturer>upnp-esp32</manufacturer><modelName>upnp-esp32</modelName>"
               "<modelNumber>%s</modelNumber><UDN>%s</UDN>"
               "<dlna:X_DLNADOC xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\">DMR-1.50</dlna:X_DLNADOC>"
               "<presentationURL>/</presentationURL><serviceList>", a->version, a->udn);

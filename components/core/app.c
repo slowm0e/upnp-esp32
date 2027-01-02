@@ -5,7 +5,7 @@
 #include <string.h>
 #include <strings.h>
 
-void app_get_config(app *a, ts_config *out) {
+void app_get_config(app *a, app_config *out) {
     pthread_mutex_lock(&a->m);
     *out = a->cfg;
     pthread_mutex_unlock(&a->m);
@@ -31,7 +31,7 @@ static void json_str(sbuf *b, const char *key, const char *v) {
 static void status_json(app *a, sbuf *b) {
     player_snapshot s;
     player_get(a->pl, &s);
-    ts_config c;
+    app_config c;
     app_get_config(a, &c);
     char host[33];
     pthread_mutex_lock(&a->m);
@@ -47,14 +47,30 @@ static void status_json(app *a, sbuf *b) {
     json_str(b, "artist", artist ? artist : "");
     json_str(b, "url", url);
     json_str(b, "error", s.error);
-    json_str(b, "channels", channel_mode_name(c.channels));
+    json_str(b, "channels", c.mono ? "mono" : "stereo");
+    json_str(b, "loudness", c.loudness ? "on" : "off");
     json_str(b, "server_url", c.server_url);
-    json_str(b, "format", c.keep_format ? "keep" : "mp3");
+    json_str(b, "format", format_name(c.format));
+    net_info n = {0};
+    if (a->network) a->network(&n);
+    const net_address *ad = c.address.fixed ? &c.address : &n.now;
+    json_str(b, "address", c.address.fixed ? "fixed" : "auto");
+    json_str(b, "ip", ad->ip);
+    json_str(b, "mask", ad->mask);
+    json_str(b, "router", ad->router);
+    json_str(b, "dns", ad->dns);
+    json_str(b, "now_ip", n.now.ip);
+    json_str(b, "ssid", n.ssid);
+    json_str(b, "mac", n.mac);
+    json_str(b, "codec", !s.sample_rate ? "" : s.flac ? "FLAC" : "MP3");
+    // The page only asks for the server's local address when there is a use for it.
+    bool https = url_is_subsonic(s.uri) && !strncasecmp(s.uri, "https://", 8);
+    sb_fmt(b, "\"ask_server\":%s,\"borrowed\":%s,", https || *c.server_url ? "true" : "false", c.address.fixed && !n.now.fixed ? "true" : "false");
     sb_fmt(b, "\"max_bitrate\":%d,\"vol_start\":%d,\"vol_max\":%d,\"volume\":%d,\"mute\":%s,", c.max_bitrate, c.vol_start, c.vol_max,
            s.volume, s.mute ? "true" : "false");
-    sb_fmt(b, "\"position\":%lld,\"duration\":%lld,\"sample_rate\":%d,\"buffered\":%d,\"load\":%d,\"rssi\":%d,\"free_ram\":%u,\"uptime\":%llu}",
-           (long long)s.position_ms, (long long)s.duration_ms, s.sample_rate, s.buffered_bytes, s.load,
-           a->wifi_rssi ? a->wifi_rssi() : 0, a->free_ram ? a->free_ram() : 0, (unsigned long long)(port_ms() / 1000));
+    sb_fmt(b, "\"position\":%lld,\"duration\":%lld,\"sample_rate\":%d,\"bits\":%d,\"dropouts\":%d,\"buffered\":%d,\"load\":%d,\"rssi\":%d,\"free_ram\":%u,\"uptime\":%llu}",
+           (long long)s.position_ms, (long long)s.duration_ms, s.sample_rate, s.bits, s.dropouts, s.buffered_bytes, s.load,
+           n.rssi, a->free_ram ? a->free_ram() : 0, (unsigned long long)(port_ms() / 1000));
     free(title);
     free(artist);
     free(url);
@@ -70,8 +86,30 @@ static void form_int(const char *body, const char *key, int *out) {
     free(v);
 }
 
+// Only the IP address has to be given. The rest is usually the same as now.
+static const char *form_address(app *a, const char *body, net_address *out) {
+    char *v = form_value(body, "address");
+    if (!v) return NULL;
+    bool fixed = !strcmp(v, "fixed");
+    free(v);
+    memset(out, 0, sizeof *out);
+    if (!(out->fixed = fixed)) return NULL;
+    net_info n = {0};
+    if (a->network) a->network(&n);
+    *out = n.now;
+    out->fixed = true;
+    struct { const char *key; char *to; } f[] = {{"ip", out->ip}, {"mask", out->mask}, {"router", out->router}, {"dns", out->dns}};
+    for (int i = 0; i < 4; i++) {
+        if ((v = form_value(body, f[i].key)) && *v) copy_str(f[i].to, sizeof out->ip, v);
+        free(v);
+    }
+    const char *wrong = address_problem(out);
+    if (!wrong && strcmp(out->ip, n.now.ip) && a->ip_taken && a->ip_taken(out->ip)) wrong = "Another device already has this address.";
+    return wrong;
+}
+
 static void apply_settings(app *a, const char *body, response *rs) {
-    ts_config c;
+    app_config c;
     app_get_config(a, &c);
     char *v;
     if ((v = form_value(body, "name"))) copy_str(c.name, sizeof c.name, v);
@@ -84,16 +122,20 @@ static void apply_settings(app *a, const char *body, response *rs) {
         bad_url = given && !c.server_url[0];
     }
     free(v);
-    if ((v = form_value(body, "channels"))) channel_mode_parse(v, &c.channels);
+    if ((v = form_value(body, "channels"))) c.mono = !strcmp(v, "mono");
     free(v);
-    if ((v = form_value(body, "format"))) c.keep_format = !strcmp(v, "keep");
+    if ((v = form_value(body, "loudness"))) c.loudness = !strcmp(v, "on");
+    free(v);
+    if ((v = form_value(body, "format"))) format_parse(v, &c.format);
     free(v);
     form_int(body, "max_bitrate", &c.max_bitrate);
     form_int(body, "vol_start", &c.vol_start);
     form_int(body, "vol_max", &c.vol_max);
-    if (bad_url) {
+    const char *wrong = form_address(a, body, &c.address);
+    if (bad_url) wrong = "The server address must look like http://192.168.1.10:4747";
+    if (wrong) {
         rs->status = 400;
-        sb_add(&rs->body, "{\"error\":\"The server address must look like http://192.168.1.10:4747\"}");
+        sb_fmt(&rs->body, "{\"error\":\"%s\"}", wrong);
         return;
     }
     config_sanitize(&c);

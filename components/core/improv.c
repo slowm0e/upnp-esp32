@@ -112,7 +112,7 @@ void improv_input(improv_parser *p, const improv_io *io, uint8_t byte) {
         break;
     case IMPROV_CMD_INFO:
         io->name(io->arg, name, sizeof name);
-        send_result(io, IMPROV_CMD_INFO, (const char *[]){"tempus-speaker", io->version, io->chip, name}, 4);
+        send_result(io, IMPROV_CMD_INFO, (const char *[]){"upnp-esp32", io->version, io->chip, name}, 4);
         break;
     case IMPROV_CMD_SCAN:
         io->scan(io->arg, on_network, (void *)io);

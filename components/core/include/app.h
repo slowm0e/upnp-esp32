@@ -6,7 +6,7 @@
 #include "util.h"
 #include <pthread.h>
 
-#define TS_VERSION_MAX 32
+#define SPEAKER_VERSION_MAX 32
 
 typedef enum { M_GET, M_POST, M_SUBSCRIBE, M_UNSUBSCRIBE, M_OTHER } http_method;
 
@@ -37,17 +37,25 @@ typedef struct {
     uint64_t expires, not_before;
 } subscription;
 
+// What the board knows about its network.
+typedef struct {
+    net_address now;                         // in use at the moment. Not fixed when the fixed one did not work
+    char ssid[33], mac[18];
+    int rssi;
+} net_info;
+
 typedef struct app {
-    ts_config cfg;
+    app_config cfg;
     player *pl;
     char udn[48];                           // "uuid:…", stable, made from the MAC
     char hostname[33];
-    char version[TS_VERSION_MAX];
+    char version[SPEAKER_VERSION_MAX];
     int http_port, ssdp_port, mdns_port;
 
     // Stores the settings for good. Runs without the lock held.
-    void (*save_config)(const ts_config *c);
-    int (*wifi_rssi)(void);
+    void (*save_config)(const app_config *c);
+    void (*network)(net_info *out);
+    bool (*ip_taken)(const char *ip);       // does another device have it? Takes up to a second
     unsigned (*free_ram)(void);
 
     pthread_mutex_t m;                      // guards cfg, hostname and subs
@@ -59,7 +67,7 @@ typedef struct app {
 // cfg, udn, version, ports and the hooks must be filled in. Starts all threads.
 bool app_start(app *a, const audio_ops *audio, int ring_bytes);
 void app_handle(app *a, const request *rq, response *rs);
-void app_get_config(app *a, ts_config *out);
+void app_get_config(app *a, app_config *out);
 void app_bye(app *a);                       // ssdp:byebye before a restart
 
 // --- parts, exposed for app.c and the tests ---

@@ -16,7 +16,7 @@ const quiet = { log() {}, debug() {}, error: (...a) => console.error(...a) };
 const improv = new ImprovSerial(port, quiet);
 
 const info = await improv.initialize(3000);
-assert.deepEqual([info.firmware, info.version, info.chipFamily, info.name], ["tempus-speaker", "1.0.0", "ESP32-S3", "ESP Speaker"]);
+assert.deepEqual([info.firmware, info.version, info.chipFamily, info.name], ["upnp-esp32", "1.0.0", "ESP32-S3", "ESP Speaker"]);
 assert.equal(improv.state, 2);
 assert.deepEqual((await improv.scan(3000)).map((n) => [n.name, n.rssi, n.secured]), [["Hjemme æøå", -50, true], ["Open", -80, false]]);
 await assert.rejects(improv.provision("Hjemme æøå", "wrong", 3000), "a wrong password must be reported");

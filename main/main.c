@@ -15,20 +15,21 @@ static app A;
 
 // ---- settings in flash, one key each, so that a later version can add some without losing any
 
-static void load_config(ts_config *c) {
-    *c = (ts_config){
-        .name = CONFIG_TS_NAME, .server_url = CONFIG_TS_SERVER_URL,
-#if CONFIG_TS_KEEP_FORMAT
-        .keep_format = true,
+static void load_config(app_config *c) {
+    *c = (app_config){
+        .name = CONFIG_SPEAKER_NAME, .server_url = CONFIG_SPEAKER_SERVER_URL,
+#if CONFIG_SPEAKER_FORMAT_ORIGINAL
+        .format = FMT_ORIGINAL,
+#elif CONFIG_SPEAKER_FORMAT_KEEP
+        .format = FMT_KEEP,
 #endif
-#if CONFIG_TS_CHANNELS_MONO
-        .channels = CH_MONO,
-#elif CONFIG_TS_CHANNELS_LEFT
-        .channels = CH_LEFT,
-#elif CONFIG_TS_CHANNELS_RIGHT
-        .channels = CH_RIGHT,
+#if CONFIG_SPEAKER_MONO
+        .mono = true,
 #endif
-        .max_bitrate = CONFIG_TS_MAX_BITRATE, .vol_start = CONFIG_TS_VOL_START, .vol_max = CONFIG_TS_VOL_MAX};
+#if CONFIG_SPEAKER_LOUDNESS
+        .loudness = true,
+#endif
+        .max_bitrate = CONFIG_SPEAKER_MAX_BITRATE, .vol_start = CONFIG_SPEAKER_VOL_START, .vol_max = CONFIG_SPEAKER_VOL_MAX};
     nvs_handle_t h;
     if (nvs_open("speaker", NVS_READONLY, &h) != ESP_OK) return;
     size_t n = sizeof c->name;
@@ -36,29 +37,35 @@ static void load_config(ts_config *c) {
     n = sizeof c->server_url;
     nvs_get_str(h, "server", c->server_url, &n);
     int32_t v;
-    if (nvs_get_i32(h, "channels", &v) == ESP_OK) c->channels = (channel_mode)v;
-    if (nvs_get_i32(h, "keep", &v) == ESP_OK) c->keep_format = v != 0;
+    if (nvs_get_i32(h, "channels", &v) == ESP_OK) c->mono = v == 1;
+    if (nvs_get_i32(h, "loudness", &v) == ESP_OK) c->loudness = v == 1;
+    if (nvs_get_i32(h, "keep", &v) == ESP_OK) c->format = (music_format)v;
     if (nvs_get_i32(h, "bitrate", &v) == ESP_OK) c->max_bitrate = v;
     if (nvs_get_i32(h, "vol_start", &v) == ESP_OK) c->vol_start = v;
     if (nvs_get_i32(h, "vol_max", &v) == ESP_OK) c->vol_max = v;
+    n = sizeof c->address;
+    nvs_get_blob(h, "address", &c->address, &n);
     nvs_close(h);
 }
 
-static void save_config(const ts_config *c) {
+static void save_config(const app_config *c) {
     nvs_handle_t h;
     esp_err_t e = nvs_open("speaker", NVS_READWRITE, &h);
     if (e == ESP_OK) {
         nvs_set_str(h, "name", c->name);
         nvs_set_str(h, "server", c->server_url);
-        nvs_set_i32(h, "channels", c->channels);
-        nvs_set_i32(h, "keep", c->keep_format);
+        nvs_set_i32(h, "channels", c->mono);
+        nvs_set_i32(h, "loudness", c->loudness);
+        nvs_set_i32(h, "keep", c->format);
         nvs_set_i32(h, "bitrate", c->max_bitrate);
         nvs_set_i32(h, "vol_start", c->vol_start);
         nvs_set_i32(h, "vol_max", c->vol_max);
+        nvs_set_blob(h, "address", &c->address, sizeof c->address);
         e = nvs_commit(h);
         nvs_close(h);
     }
     if (e != ESP_OK) ESP_LOGE(TAG, "settings not saved: %s", esp_err_to_name(e));
+    address_set(&c->address);
 }
 
 static unsigned free_ram(void) { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
@@ -82,12 +89,15 @@ void app_main(void) {
     A.ssdp_port = 1900;
     A.mdns_port = 5353;
     A.save_config = save_config;
-    A.wifi_rssi = wifi_rssi;
+    A.network = wifi_network;
+    A.ip_taken = address_taken;
     A.free_ram = free_ram;
 
     size_t psram = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
-    int ring = CONFIG_TS_BUFFER_KB * 1024;
-    if (psram < (size_t)ring + 65536) {
+    int ring = CONFIG_SPEAKER_BUFFER_KB * 1024;
+    const size_t rest = 192 * 1024;                 // for the FLAC decoder, the network and replies
+    if (psram < (size_t)ring + rest && psram >= 512 * 1024 + rest) ring = 512 * 1024;
+    if (psram < (size_t)ring + rest) {
         // Not a board this was made for. It still plays, but a Wi-Fi hiccup is heard sooner.
         ESP_LOGW(TAG, "%u bytes of PSRAM found, using a small buffer", (unsigned)psram);
         ring = 64 * 1024;
@@ -95,7 +105,7 @@ void app_main(void) {
     config_sanitize(&A.cfg);
     char host[33];
     config_hostname(A.cfg.name, host, sizeof host);
-    wifi_init(host);
+    wifi_init(host, &A.cfg.address);
     if (!app_start(&A, audio, ring)) {
         ESP_LOGE(TAG, "not enough memory to start");
         port_sleep_ms(5000);

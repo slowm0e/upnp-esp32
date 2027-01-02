@@ -1,5 +1,5 @@
 {
-  "name": "Tempus speaker",
+  "name": "upnp-esp32",
   "version": "@VERSION@",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 15,
@@ -10,7 +10,7 @@
         { "path": "firmware/bootloader.bin", "offset": 0 },
         { "path": "firmware/partition-table.bin", "offset": 32768 },
         { "path": "firmware/ota_data_initial.bin", "offset": 61440 },
-        { "path": "firmware/tempus-speaker.bin", "offset": 131072 }
+        { "path": "firmware/upnp-esp32-s3.bin", "offset": 131072 }
       ]
     }
   ]

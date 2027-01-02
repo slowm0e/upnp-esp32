@@ -14,7 +14,7 @@ $(B)/page.c: ../components/core/settings.html ../components/core/embed.py
 	@mkdir -p $(B)
 	python3 ../components/core/embed.py $< $@
 
-$(B)/speaker: host/harness.c $(CORE) $(B)/page.c $(wildcard ../components/core/include/*.h)
+$(B)/speaker: host/harness.c $(CORE) $(B)/page.c $(wildcard ../components/core/include/*.h ../components/core/*.h)
 	$(CC) $(CFLAGS) -fsanitize=$(SAN) -o $@ host/harness.c $(CORE) $(B)/page.c -lm -lpthread
 
 # The unit tests link the harness as a library, without its main().

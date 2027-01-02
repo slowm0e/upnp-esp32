@@ -11,13 +11,13 @@
 
 static i2s_chan_handle_t tx;
 static bool running;
-#if CONFIG_TS_PIN_MUTE >= 0
+#if CONFIG_SPEAKER_PIN_MUTE >= 0
 static int quiet = MUTE_AFTER;
 #endif
 
 static void mute_pin(bool mute) {
-#if CONFIG_TS_PIN_MUTE >= 0
-    gpio_set_level(CONFIG_TS_PIN_MUTE, !mute);
+#if CONFIG_SPEAKER_PIN_MUTE >= 0
+    gpio_set_level(CONFIG_SPEAKER_PIN_MUTE, !mute);
 #else
     (void)mute;
 #endif
@@ -34,7 +34,7 @@ static bool set_rate(int hz) {
 }
 
 static void write_frames(const int32_t *lr, int frames) {
-#if CONFIG_TS_PIN_MUTE >= 0
+#if CONFIG_SPEAKER_PIN_MUTE >= 0
     bool sound = false;
     for (int i = 0; i < 2 * frames && !sound; i++) sound = lr[i] != 0;
     if (sound) {
@@ -48,8 +48,8 @@ static void write_frames(const int32_t *lr, int frames) {
 }
 
 const audio_ops *audio_init(void) {
-#if CONFIG_TS_PIN_MUTE >= 0
-    gpio_config_t g = {.pin_bit_mask = 1ULL << CONFIG_TS_PIN_MUTE, .mode = GPIO_MODE_OUTPUT};
+#if CONFIG_SPEAKER_PIN_MUTE >= 0
+    gpio_config_t g = {.pin_bit_mask = 1ULL << CONFIG_SPEAKER_PIN_MUTE, .mode = GPIO_MODE_OUTPUT};
     gpio_config(&g);
 #endif
     mute_pin(true);
@@ -61,8 +61,8 @@ const audio_ops *audio_init(void) {
     i2s_std_config_t std = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(44100),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO),
-        .gpio_cfg = {.mclk = I2S_GPIO_UNUSED, .bclk = CONFIG_TS_PIN_BCK, .ws = CONFIG_TS_PIN_LRCK,
-                     .dout = CONFIG_TS_PIN_DATA, .din = I2S_GPIO_UNUSED},
+        .gpio_cfg = {.mclk = I2S_GPIO_UNUSED, .bclk = CONFIG_SPEAKER_PIN_BCK, .ws = CONFIG_SPEAKER_PIN_LRCK,
+                     .dout = CONFIG_SPEAKER_PIN_DATA, .din = I2S_GPIO_UNUSED},
     };
     ESP_ERROR_CHECK(i2s_channel_init_std_mode(tx, &std));
     static const audio_ops ops = {set_rate, write_frames, DESCRIPTORS * FRAMES};

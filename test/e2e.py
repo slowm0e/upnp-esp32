@@ -92,6 +92,7 @@ class Recording:
             self.parts[-1][1].append(block)
             i += 2 + 2 * n
         self.parts = [(r, np.concatenate(b).reshape(-1, 2).astype(np.float64) / 2**31) for r, b in self.parts]
+        self.parts = [p for p in self.parts if p[1].any()] or self.parts[:1]    # without the silence before the first track
 
     def one(self):
         assert len(self.parts) == 1, [p[0] for p in self.parts]
@@ -165,7 +166,7 @@ def discovery():
     found = ft.search(sp.ssdp)
     assert found == [f"http://127.0.0.1:{sp.port}/desc.xml"], found
     d = sp.device
-    assert d.name == "Køkken" and d.model == "tempus-speaker" and d.udn.startswith("uuid:") and d.volume_max() == 100
+    assert d.name == "Køkken" and d.model == "upnp-esp32" and d.udn.startswith("uuid:") and d.volume_max() == 100
     # Every argument in the service descriptions must point at a variable that exists.
     for url in d.scpd.values():
         root = ft.ET.fromstring(urllib.request.urlopen(url).read())
@@ -249,9 +250,9 @@ def pause_resume():
     assert len(nav.requests) == 1
 
 
-def seek(style="navidrome", **file):
+def seek(style="navidrome", speaker={}, **file):
     nav = Server({"a": {"seconds": 60, **file}}, style)
-    sp = Speaker()
+    sp = Speaker(**speaker)
     t = ft.Tempus(sp.device, queue(nav, "a"))
     t.start()
     wait(lambda: t.renderer_started, 15, "start")
@@ -270,7 +271,7 @@ def seek(style="navidrome", **file):
     now = pos(sp)
     rec = sp.finish()
     rec.assert_no_clicks(1300)
-    c = rec.curve(rec.one())
+    c = rec.curve(rec.one(), rec.parts[0][0])
     # Straight after each jump the tone must be the one of that second.
     jumps = [i + 1 for i, d in enumerate(np.diff(c[:, 1])) if abs(d) > 2]
     assert len(jumps) == 2, jumps
@@ -293,6 +294,226 @@ def seek_cached_transcode():
 def seek_plain_file():
     nav = seek(kind="raw", art=300_000)
     assert any(r["range"] for r in nav.requests)
+
+
+def no_length(style="gonic", **file):
+    """A podcast for which the phone knows no length. The speaker finds it in the file."""
+    nav = Server({"a": {"seconds": 60, "kind": "raw", **file}}, style)
+    sp = Speaker()
+    t = ft.Tempus(sp.device, [(nav.url("a"), "a", 0)])
+    t.start()
+    wait(lambda: t.renderer_started, 15, "start")
+    time.sleep(6)
+    d = ft.as_seconds(sp.device.avt("GetPositionInfo")["TrackDuration"])
+    assert 58 <= d <= 62 and t.duration == d or 50 <= d <= 70 and file.get("codec") == "vbr", (d, t.duration)
+    assert t.seek(40)
+    time.sleep(4)
+    assert 41 <= pos(sp) <= 46, pos(sp)
+    wait(lambda: "queue ended" in texts(t), 40, "the end")
+    assert t.state == "ENDED", (t.state, t.log)
+    rec = sp.finish()
+    c = rec.curve(rec.one())
+    jump = next(i + 1 for i, x in enumerate(np.diff(c[:, 1])) if abs(x) > 2)
+    assert abs(c[jump + 1, 1] - 40) < (3 if file.get("codec") in ("vbr", "xing") else 0.5), c[jump + 1]
+
+
+def no_length_cbr():
+    no_length(art=300_000)
+
+
+def no_length_xing():
+    no_length(codec="xing")
+
+
+def no_length_vbr():
+    no_length(codec="vbr")
+
+
+def no_length_converted():
+    """Nobody can know the length here. It has to play to the end all the same."""
+    nav = Server({"a": {"seconds": 20}}, "gonic")
+    sp = Speaker()
+    t = ft.Tempus(sp.device, [(nav.url("a"), "a", 0)])
+    t.start()
+    wait(lambda: t.renderer_started, 15, "start")
+    assert sp.device.avt("GetPositionInfo")["TrackDuration"] == "00:00:00"
+    wait(lambda: state(sp) == "STOPPED", 40, "the end")
+    assert pos(sp) >= 19, pos(sp)
+    sp.finish()
+
+
+def no_length_second():
+    """The same for a track that was handed over without a gap."""
+    nav = Server({"a": {"seconds": 15, "kind": "raw"}, "b": {"seconds": 30, "kind": "raw"}}, "gonic")
+    sp = Speaker()
+    t = ft.Tempus(sp.device, [(nav.url("a"), "a", 15), (nav.url("b"), "b", 0)])
+    t.start()
+    wait(lambda: "advanced to b" in texts(t), 40, "b")
+    time.sleep(3)
+    assert 29 <= ft.as_seconds(sp.device.avt("GetPositionInfo")["TrackDuration"]) <= 31
+    sp.finish()
+
+
+FLAC = {"codec": "flac", "mime": "audio/x-flac"}
+
+
+def flac_album():
+    """Three files without a gap, and the first one sounds exactly as it is in the file."""
+    nav = Server({"a": {"seconds": 24, **FLAC}, "b": {"seconds": 21, "art": 700_000, **FLAC}, "c": {"seconds": 20, **FLAC}}, "gonic")
+    sp = Speaker(format="original", volstart=100)
+    t = ft.Tempus(sp.device, queue(nav, "a", "b", "c"))
+    t.start()
+    wait(lambda: t.renderer_started, 15, "start")
+    s = sp.api("status")[1]
+    assert (s["codec"], s["bits"], s["sample_rate"]) == ("FLAC", 16, 44100), s
+    wait(lambda: "queue ended" in texts(t), 80, "end of the album")
+    assert texts(t) == ["loaded a", "advanced to b", "advanced to c", "queue ended"] and t.state == "ENDED", t.log
+    assert [(r["id"], r["q"]["format"], r["q"].get("maxBitRate")) for r in nav.requests] == [(i, "raw", None) for i in "abc"], nav.requests
+    assert sp.api("status")[1]["dropouts"] == 0
+    rec = sp.finish()
+    rec.assert_no_clicks()
+    x = rec.one()
+    assert all(g < 0.1 for g in rec.silences(x)), rec.silences(x)
+    # Bit for bit, apart from the volume gliding up in the first 1152 samples.
+    want = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", "-", "-f", "s16le", "-"], input=nav.choose(nav.tracks["a"], {"format": "raw"}, 0)[0],
+                                        capture_output=True, check=True).stdout, "<i2").reshape(-1, 2)
+    begin = np.flatnonzero(np.abs(x[:, 0]) > 0)[0]
+    shift = next(k for k in range(-8, 9) if np.array_equal(np.round(x[begin + k + 5000:begin + k + 9000] * 32768), want[5000:9000]))
+    got = np.round(x[begin + shift + 1152:begin + shift + len(want)] * 32768)
+    assert np.array_equal(got, want[1152:]), "not bit-exact"
+
+
+def flac_seek(**file):
+    nav = seek("gonic", speaker={"format": "original"}, **{**FLAC, **file})
+    assert all(r["q"]["format"] == "raw" and "timeOffset" not in r["q"] for r in nav.requests), nav.requests
+    return nav
+
+
+def flac_seek_plain():
+    flac_seek()
+
+
+def flac_seek_table():
+    nav = flac_seek(art=900_000)
+    assert len(nav.requests) <= 1 + 2 * 4, [r["range"] for r in nav.requests]
+
+
+def flac_24_bit_48_khz():
+    flac_seek(codec="flac24", rate=48000)
+
+
+def flac_mono_22_khz():
+    flac_seek(rate=22050, side="mono")
+
+
+def flac_seek_exactly():
+    """The bitrate of this file changes a lot, so a guess from its size would be far off."""
+    nav = Server({"a": {"seconds": 90, "uneven": True, **FLAC}}, "gonic")
+    sp = Speaker(format="original")
+    t = ft.Tempus(sp.device, queue(nav, "a"))
+    t.start()
+    wait(lambda: t.renderer_started, 15, "start")
+    for s in (70, 20, 85, 1, 45, 44):
+        assert t.seek(s)
+        time.sleep(3)
+        assert s + 1 <= pos(sp) <= s + 3, (s, pos(sp))
+    rec = sp.finish()
+    c = rec.curve(rec.one())
+    jumps = [i + 1 for i, d in enumerate(np.diff(c[:, 1])) if abs(d) > 2]
+    after = [c[j + 1, 1] for j in jumps]
+    assert len(after) == 6 and all(abs(a - s) < 0.3 for a, s in zip(after, (70, 20, 85, 1, 45, 44))), after
+
+
+def flac_start_in_the_middle():
+    """The queue of yesterday: the very first thing is a seek. And the phone knows no length."""
+    nav = Server({"a": {"seconds": 60, "art": 300_000, **FLAC}}, "gonic")
+    sp = Speaker(format="original")
+    t = ft.Tempus(sp.device, [(nav.url("a"), "a", 0)])
+    t.start(0, 30.0)
+    time.sleep(8)
+    p = sp.device.avt("GetPositionInfo")
+    assert 30 <= ft.as_seconds(p["RelTime"]) <= 38 and p["TrackDuration"] == "00:01:00", p
+    sp.finish()
+
+
+def flac_connection_lost():
+    connection_lost("gonic", speaker={"format": "original"}, **FLAC)
+
+
+def flac_slow_server():
+    """Just fast enough, with a stall that the buffer has to cover."""
+    nav = Server({"a": {"seconds": 40, "stall": (1_200_000, 4), **FLAC}}, "gonic")
+    sp = Speaker(format="original")
+    t = ft.Tempus(sp.device, queue(nav, "a"))
+    t.start()
+    wait(lambda: "queue ended" in texts(t), 70, "end")
+    assert sp.api("status")[1]["dropouts"] == 0
+    rec = sp.finish()
+    rec.assert_no_clicks()
+    assert all(g < 0.1 for g in rec.silences(rec.one()))
+
+
+def flac_mixed_queue():
+    """FLAC, MP3, hi-res FLAC that has to be converted, M4A and FLAC again."""
+    nav = Server({"a": {"seconds": 15, **FLAC}, "b": {"seconds": 15, "kind": "raw"}, "c": {"seconds": 15, "rate": 96000, "bitrate": 2500, **FLAC},
+                  "d": {"seconds": 15, "codec": "aac", "bitrate": 128, "mime": "audio/aac"}, "e": {"seconds": 15, **FLAC}}, "gonic")
+    sp = Speaker(format="original")
+    t = ft.Tempus(sp.device, queue(nav, *"abcde"))
+    t.start()
+    wait(lambda: "queue ended" in texts(t), 110, "end")
+    assert texts(t) == ["loaded a", *(f"advanced to {i}" for i in "bcde"), "queue ended"], t.log
+    asked = [(r["id"], r["q"]["format"], r["q"].get("maxBitRate")) for r in nav.requests]
+    assert asked == [("a", "raw", None), ("b", "raw", None), ("c", "raw", None), ("c", "mp3", "192"), ("d", "raw", None), ("d", "mp3", "192"),
+                     ("d", "mp3", None), ("e", "raw", None)], asked
+    rec = sp.finish()
+    assert [r for r, _ in rec.parts] == [44100, 48000, 44100]
+
+
+def flac_converted_seek():
+    nav = seek("gonic", speaker={"format": "original"}, rate=96000, bitrate=2500, **FLAC)
+    assert [(r["q"]["format"], r["q"].get("timeOffset")) for r in nav.requests] == [("raw", None), ("mp3", None), ("mp3", "40"), ("mp3", "10")], nav.requests
+
+
+def flac_not_wanted():
+    """Always MP3 is still the default, and a board without room for FLAC stays with it."""
+    for options in ({}, {"format": "original", "ring": 200_000}):
+        nav = Server({"a": {"seconds": 20, **FLAC}}, "gonic")
+        sp = Speaker(**options)
+        t = ft.Tempus(sp.device, queue(nav, "a"))
+        t.start()
+        wait(lambda: t.renderer_started, 15, "start")
+        assert [r["q"]["format"] for r in nav.requests] == ["mp3"] and sp.api("status")[1]["codec"] == "MP3"
+        sp.finish()
+
+
+def flac_damaged():
+    """Rubbish in the middle of the file: a short gap, and the position stays true."""
+    nav = Server({"a": {"seconds": 40, "damage": True, **FLAC}}, "gonic")
+    sp = Speaker(format="original")
+    t = ft.Tempus(sp.device, queue(nav, "a"))
+    t.start()
+    wait(lambda: "queue ended" in texts(t), 60, "end")
+    assert t.state == "ENDED" and not any("jumped" in x for x in texts(t)), t.log
+    assert 39 <= pos(sp) <= 40, pos(sp)
+    sp.finish()
+
+
+def loudness():
+    """Switched on and off in the middle of the music, at full volume: no click, no clipping, no change in the midrange."""
+    nav = Server({"a": {"seconds": 14, **FLAC}}, "gonic")
+    sp = Speaker(format="original", volstart=70)
+    t = ft.Tempus(sp.device, queue(nav, "a"))
+    t.start()
+    wait(lambda: t.renderer_started, 15, "start")
+    for value in ("on", "off", "on"):
+        time.sleep(2)
+        assert sp.api("settings", loudness=value)[1]["loudness"] == value
+    sp.api("volume", volume=100)
+    time.sleep(2)
+    assert sp.api("status")[1]["volume"] == 100
+    rec = sp.finish()
+    rec.assert_no_clicks()
+    assert 0.1 < np.abs(rec.one()).max() < 10 ** (-9 / 20) * 1.1, np.abs(rec.one()).max()
 
 
 def seek_while_paused():
@@ -350,9 +571,9 @@ def fetch_errors():
     assert np.abs(rec.one()).max() == 0, "a failed track made a sound"
 
 
-def connection_lost(style="navidrome", **file):
+def connection_lost(style="navidrome", speaker={}, **file):
     nav = Server({"a": {"seconds": 40, "cut": (250_000, 2), **file}}, style)
-    sp = Speaker()
+    sp = Speaker(**speaker)
     t = ft.Tempus(sp.device, queue(nav, "a"))
     t.start()
     wait(lambda: "queue ended" in texts(t), 60, "end")
@@ -462,8 +683,8 @@ def volume():
     assert np.abs(x[-4000:]).max() == 0, "mute is not silent"
 
 
-def mono_and_sides():
-    for mode, want in (("stereo", (1, 0)), ("mono", (0.5, 0.5)), ("left", (1, 1)), ("right", (0, 0))):
+def mono():
+    for mode, want in (("stereo", (1, 0)), ("mono", (0.5, 0.5))):
         nav = Server({"a": {"seconds": 6, "side": "left"}})
         sp = Speaker(channels=mode, volstart=100)
         sp.device.avt("SetAVTransportURI", CurrentURI=nav.url("a"), CurrentURIMetaData="")
@@ -585,12 +806,23 @@ def web_page():
     nav = Server({"a": {"seconds": 30}})
     sp = Speaker()
     page = urllib.request.urlopen(f"http://127.0.0.1:{sp.port}/").read().decode()
-    assert "<title>Speaker</title>" in page and "Music server address" in page
+    assert "<title>Speaker</title>" in page and "upnp-esp32 on GitHub" in page
     assert sp.api("settings", header=False, name="Hacked")[0] == 403, "another site could change the settings"
     assert sp.api("settings", server_url="https://x")[0] == 400
     code, s = sp.api("settings", name="Børneværelset", channels="mono", server_url=f"http://127.0.0.1:{nav.port}/", vol_max="50", vol_start="70")
     assert code == 200 and s["name"] == "Børneværelset" and s["hostname"] == "boernevaerelset" and s["channels"] == "mono"
+    assert s["ask_server"] and sp.api("settings", server_url="")[1]["ask_server"] is False
+    s = sp.api("settings", server_url=f"http://127.0.0.1:{nav.port}/")[1]
     assert s["vol_max"] == 50 and s["vol_start"] == 50 and s["volume"] == 50 and s["server_url"].endswith(str(nav.port)), s
+    assert (s["address"], s["ip"], s["ssid"]) == ("auto", "192.168.0.31", "Home"), s
+    for ip, more in (("192.168.0.10", {}), ("192.168.1.20", {}), ("192.168.0.1", {}), ("192.168.0.255", {}), ("kitchen", {}), ("192.168.0.20", {"mask": "255.0.255.0"})):
+        code = sp.api("settings", address="fixed", ip=ip, **more)[0]
+        assert code == 400 and sp.api("status")[1]["address"] == "auto", ip
+    code, s = sp.api("settings", address="fixed", ip="192.168.0.20", mask="", router="", dns="1.1.1.1")
+    assert code == 200 and [s[k] for k in ("address", "ip", "mask", "router", "dns")] == ["fixed", "192.168.0.20", "255.255.255.0", "192.168.0.1", "1.1.1.1"], s
+    assert s["name"] == "Børneværelset" and "SAVED Børneværelset 192.168.0.20" in sp.text()
+    assert sp.api("settings", channels="mono")[1]["address"] == "fixed" and sp.api("settings", address="auto")[1]["address"] == "auto"
+    assert [sp.api("settings", max_bitrate=n)[1]["max_bitrate"] for n in (96, 128, 200, 256, 320)] == [128, 128, 192, 320, 320]
     assert ft.Device(f"http://127.0.0.1:{sp.port}/desc.xml").name == "Børneværelset" and "SAVED" in sp.text()
     url = nav.url("a", scheme="https", host="music.example.com")
     sp.device.avt("SetAVTransportURI", CurrentURI=url, CurrentURIMetaData=ft.didl(url, 'Tom & "Jerry" <3', 30))
@@ -732,19 +964,22 @@ def gonic_seek_far_into_a_podcast():
 
 
 def format_left_to_the_phone():
-    """"As the phone asks" with a phone set to raw: MP3 files play as they are, FLAC is still converted."""
+    """"As the phone asks" with a phone set to raw: MP3 and FLAC files play as they are."""
     nav = Server({"m": {"seconds": 12, "bitrate": 320}, "f": {"seconds": 12, "codec": "flac", "mime": "audio/flac"}}, "gonic")
-    sp = Speaker(keep=1)
+    sp = Speaker(format="keep")
     t = ft.Tempus(sp.device, queue(nav, "m", "f"))
     t.start()
     wait(lambda: "queue ended" in texts(t), 40, "end")
-    assert [(r["id"], r["q"]["format"]) for r in nav.requests] == [("m", "raw"), ("f", "raw"), ("f", "mp3")], nav.requests
+    assert [(r["id"], r["q"]["format"]) for r in nav.requests] == [("m", "raw"), ("f", "raw")], nav.requests
     sp.finish().assert_no_clicks()
 
 
 SCENARIOS = [discovery, album_gapless, position_is_true, pause_resume, seek_transcoded, seek_cached_transcode, seek_plain_file,
+             flac_album, flac_seek_plain, flac_seek_table, flac_24_bit_48_khz, flac_mono_22_khz, flac_seek_exactly, flac_start_in_the_middle,
+             flac_connection_lost, flac_slow_server, flac_mixed_queue, flac_converted_seek, flac_not_wanted, flac_damaged,
+             loudness, no_length_cbr, no_length_xing, no_length_vbr, no_length_converted, no_length_second,
              seek_while_paused, start_in_the_middle, fetch_errors, connection_lost_transcoded, connection_lost_plain_file, server_gone,
-             slow_server, stopped_on_the_speaker, https_becomes_lan, redirect, volume, mono_and_sides, sample_rates, skipping_fast,
+             slow_server, stopped_on_the_speaker, https_becomes_lan, redirect, volume, mono, sample_rates, skipping_fast,
              next_replaced, next_removed, next_unplayable, very_short_tracks, small_buffer, web_page, events_only_to_the_caller, hammering, gonic_album, gonic_seek, gonic_plain_mp3, gonic_aac_podcast,
              gonic_unnamed_types, gonic_connection_lost, gonic_line_died_silently, gonic_seek_far_into_a_podcast, format_left_to_the_phone]
 

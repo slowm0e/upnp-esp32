@@ -1,4 +1,4 @@
-// The "MPD" half: fetches a URL, decodes MP3, applies volume and channel mode, writes I2S,
+// The "MPD" half: fetches a URL, decodes MP3 or FLAC, applies volume and channel mode, writes I2S,
 // and always knows exactly how much of the track has been heard.
 #pragma once
 #include "config.h"
@@ -19,6 +19,9 @@ typedef struct {
     bool failed;                // stopped because the stream could not be fetched or decoded
     char error[160];
     int sample_rate;
+    bool flac;                  // the music arrives as FLAC, else as MP3
+    int bits;                   // of the FLAC file
+    int dropouts;               // how often the buffer ran empty in the middle of the music, since power-on
     int buffered_bytes;
     int load;                   // how busy the decoder is, in % of what keeps up with the music
 } player_snapshot;
@@ -26,9 +29,9 @@ typedef struct {
 typedef struct player player;
 
 // ring_bytes of compressed audio are buffered ahead. on_change runs on any thread and must not block.
-player *player_create(const ts_config *cfg, const audio_ops *audio, int ring_bytes,
+player *player_create(const app_config *cfg, const audio_ops *audio, int ring_bytes,
                       void (*on_change)(void *arg, int what), void *arg);
-void player_config(player *p, const ts_config *cfg);    // applies at once, also mid-track
+void player_config(player *p, const app_config *cfg);    // applies at once, also mid-track
 
 // None of these wait for the network.
 void player_set_uri(player *p, const char *uri, const char *meta);

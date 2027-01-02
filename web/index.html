@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Install the Tempus speaker</title>
+<title>Install upnp-esp32</title>
 <script type="module" src="esp-web-tools/install-button.js"></script>
 <style>
 :root { color-scheme: light dark; --bg: #f4f3ef; --card: #fff; --ink: #23231f; --dim: #66655e; --line: #d9d7cf; --accent: #1f6f5c; --bad: #a8321f }
@@ -24,13 +24,13 @@ a { color: var(--accent) }
 </head>
 <body>
 <main>
-<h1>Install the Tempus speaker</h1>
-<p>For an ESP32-S3 DevKitC-1 board. Version @VERSION@.</p>
+<h1>Install upnp-esp32</h1>
+<p>Turns an ESP32-S3 DevKitC-1 board and a PCM5102 DAC into a UPnP AV speaker. Version @VERSION@.</p>
 
 <div class="warn"><strong>Pull the plug first.</strong> If the board has a mains power supply connected, unplug that before you connect USB.</div>
 
 <ol>
-<li>Connect the board to this computer with a USB-C data cable. Either socket on the board works.</li>
+<li>Connect the board to this computer with a USB-C data cable. <strong>Use the socket furthest from pins 12, 13 and 14.</strong> The other one often needs the BOOT button.</li>
 <li>Press the button and choose the port that appears.</li>
 <li>For a new board, say yes to erasing it. For an update, say no and the settings stay.</li>
 <li>Enter the name and password of your 2.4 GHz Wi-Fi when the page asks. They go straight to the board over the cable.</li>
@@ -46,7 +46,7 @@ a { color: var(--accent) }
 <h2>If something does not work</h2>
 <ul>
 <li><strong>No port appears:</strong> try another cable. Many USB-C cables only charge.</li>
-<li><strong>It cannot connect:</strong> hold BOOT, press and release RST, let go of BOOT, and try again. Press RST once when it is done.</li>
+<li><strong>It cannot connect, or &ldquo;Failed to initialize&rdquo;:</strong> use the other USB socket and choose the new port. If that does not help, hold BOOT, press and release RST, let go of BOOT, and try again. Press RST once when it is done.</li>
 <li><strong>It does not ask for Wi-Fi:</strong> press RST on the board, then press Install again and choose <em>Connect to Wi-Fi</em>.</li>
 </ul>
 
@@ -61,8 +61,8 @@ a { color: var(--accent) }
 </table>
 
 <h2>Files</h2>
-<p class="dim">Update through the speaker's own page: <a href="firmware/tempus-speaker-update.bin" download>tempus-speaker-update.bin</a>.<br>
-Complete image for other flashing tools, address 0x0, erases the settings: <a href="firmware/tempus-speaker-install.bin" download>tempus-speaker-install.bin</a>.</p>
+<p class="dim">Update through the speaker's own page: <a href="firmware/upnp-esp32-s3.bin" download>upnp-esp32-s3.bin</a>.<br>
+Complete image for other flashing tools, address 0x0, erases the settings: <a href="firmware/upnp-esp32-s3-install.bin" download>upnp-esp32-s3-install.bin</a>.</p>
 </main>
 </body>
 </html>
