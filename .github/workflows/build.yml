@@ -1,6 +1,5 @@
 name: Build
 
-
 on:
   push:
     branches: [main]
@@ -28,23 +27,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }        # the version comes from git describe
       - uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.5.7
           target: esp32s3
-          command: set -o pipefail; (idf.py build && idf.py merge-bin -o tempus-speaker-install.bin && idf.py size) 2>&1 | tee build.log
+          command: set -o pipefail; (idf.py build && idf.py merge-bin -o upnp-esp32-s3-install.bin && idf.py size) 2>&1 | tee build.log
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: build-log, path: build.log }
       - name: Collect the files and the flasher page
         run: |
           mkdir -p site/firmware release
-          cp build/bootloader/bootloader.bin build/partition_table/partition-table.bin build/ota_data_initial.bin build/tempus-speaker.bin site/firmware/
-          cp build/tempus-speaker.bin release/tempus-speaker-update.bin
-          cp build/tempus-speaker-install.bin release/
+          cp build/bootloader/bootloader.bin build/partition_table/partition-table.bin build/ota_data_initial.bin site/firmware/
+          cp build/upnp-esp32-s3.bin build/upnp-esp32-s3-install.bin release/
           cp release/* site/firmware/
-          version=$(git describe --always --tags)
+          version=$(cat version.txt)
           sed "s/@VERSION@/$version/" web/manifest.json > site/manifest.json
           sed "s/@VERSION@/$version/" web/index.html > site/index.html
           # The installer itself is served from the same page, so nothing is loaded from elsewhere.
@@ -52,13 +49,13 @@ jobs:
           tar xzf esp-web-tools-10.5.2.tgz package/dist/web
           mv package/dist/web site/esp-web-tools
       - uses: actions/upload-artifact@v7
-        with: { name: tempus-speaker, path: release }
+        with: { name: upnp-esp32-s3, path: release }
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with: { path: site }
       - name: Attach the files to the release
         if: startsWith(github.ref, 'refs/tags/')
-        run: gh release create "$GITHUB_REF_NAME" release/* --generate-notes
+        run: gh release upload "$GITHUB_REF_NAME" release/* --clobber || gh release create "$GITHUB_REF_NAME" release/* --generate-notes
         env: { GH_TOKEN: "${{ github.token }}" }
     permissions: { contents: write }
 
