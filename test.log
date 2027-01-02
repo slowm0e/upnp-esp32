@@ -1,0 +1,70 @@
+make: Entering directory '/home/runner/work/upnp-esp32/upnp-esp32/test'
+python3 ../components/core/embed.py ../components/core/settings.html build-address/page.c
+cc -std=gnu11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -I../components/core/include -I../components/minimp3 -fsanitize=address,undefined -Dmain=harness_main -c -o build-address/harness_lib.o host/harness.c
+cc -std=gnu11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -I../components/core/include -I../components/minimp3 -fsanitize=address,undefined -o build-address/unit host/unit.c build-address/harness_lib.o ../components/core/app.c ../components/core/config.c ../components/core/decode.c ../components/core/desc.c ../components/core/discovery.c ../components/core/fetch.c ../components/core/flac.c ../components/core/gena.c ../components/core/http_client.c ../components/core/improv.c ../components/core/loudness.c ../components/core/player.c ../components/core/soap.c ../components/core/stream_url.c ../components/core/util.c build-address/page.c -lm -lpthread
+build-address/unit
+20261 checks, 0 failed
+cc -std=gnu11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -I../components/core/include -I../components/minimp3 -fsanitize=address,undefined -o build-address/improv_stdio host/improv_stdio.c ../components/core/improv.c
+npm install --no-save --silent improv-wifi-serial-sdk@2.10.0
+node improv.test.mjs build-address/improv_stdio
+Improv Wi-Fi setup: ok
+cc -std=gnu11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -I../components/core/include -I../components/minimp3 -fsanitize=address,undefined -o build-address/speaker host/harness.c ../components/core/app.c ../components/core/config.c ../components/core/decode.c ../components/core/desc.c ../components/core/discovery.c ../components/core/fetch.c ../components/core/flac.c ../components/core/gena.c ../components/core/http_client.c ../components/core/improv.c ../components/core/loudness.c ../components/core/player.c ../components/core/soap.c ../components/core/stream_url.c ../components/core/util.c build-address/page.c -lm -lpthread
+python3 e2e.py build-address/speaker 
+ok   discovery (3 s)
+ok   seek_transcoded (15 s)
+ok   seek_cached_transcode (16 s)
+ok   seek_plain_file (15 s)
+ok   position_is_true (26 s)
+ok   flac_seek_plain (14 s)
+ok   pause_resume (31 s)
+ok   flac_seek_table (14 s)
+ok   flac_start_in_the_middle (9 s)
+ok   flac_24_bit_48_khz (15 s)
+ok   flac_mono_22_khz (14 s)
+ok   flac_seek_exactly (23 s)
+ok   album_gapless (68 s)
+ok   flac_converted_seek (15 s)
+ok   flac_not_wanted (8 s)
+ok   flac_album (66 s)
+ok   flac_connection_lost (43 s)
+ok   flac_slow_server (43 s)
+ok   loudness (12 s)
+ok   no_length_converted (20 s)
+ok   flac_damaged (40 s)
+ok   no_length_cbr (32 s)
+ok   no_length_xing (31 s)
+ok   no_length_vbr (31 s)
+ok   seek_while_paused (9 s)
+ok   start_in_the_middle (5 s)
+ok   flac_mixed_queue (77 s)
+ok   no_length_second (19 s)
+ok   fetch_errors (18 s)
+ok   server_gone (14 s)
+ok   redirect (0 s)
+ok   stopped_on_the_speaker (10 s)
+ok   volume (5 s)
+ok   mono (6 s)
+ok   skipping_fast (8 s)
+ok   connection_lost_transcoded (42 s)
+ok   https_becomes_lan (26 s)
+ok   connection_lost_plain_file (43 s)
+ok   slow_server (40 s)
+ok   next_removed (14 s)
+ok   very_short_tracks (12 s)
+ok   events_only_to_the_caller (0 s)
+ok   web_page (3 s)
+ok   next_replaced (31 s)
+ok   next_unplayable (26 s)
+ok   sample_rates (50 s)
+ok   gonic_seek (14 s)
+ok   gonic_plain_mp3 (14 s)
+ok   gonic_aac_podcast (15 s)
+ok   small_buffer (46 s)
+ok   hammering (36 s)
+ok   gonic_seek_far_into_a_podcast (27 s)
+ok   format_left_to_the_phone (26 s)
+ok   gonic_unnamed_types (43 s)
+ok   gonic_album (66 s)
+ok   gonic_connection_lost (42 s)
+ok   gonic_line_died_silently (47 s)
+make: Leaving directory '/home/runner/work/upnp-esp32/upnp-esp32/test'
